@@ -9,7 +9,7 @@ import sys
 WORD = re.compile(r"[\w-]{3,}", re.UNICODE)
 SECRET = re.compile(r"(?i)(password|passwd|api[_ -]?key|secret|token|authorization)\s*[:=]\s*\S+")
 MAX_BYTES = 128_000
-AGENTS = {"claude", "codex", "hermes", "opencode", "openclaw"}
+AGENTS = {"claude", "codex", "hermes", "opencode", "openclaw", "antigravity", "lily"}
 
 
 def search(root: Path, query: str, limit: int = 8):

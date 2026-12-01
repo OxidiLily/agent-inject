@@ -11,10 +11,17 @@ else { $root = $defaultRoot }
 $soul = Join-Path $root 'SOUL.md'
 $kb = Join-Path $root 'knowledge-base.md'
 $credDir = Join-Path $root 'kredensial'
-$credFile = Join-Path $credDir 'kredensial.env'
+$credFile = Join-Path $credDir 'kredensial.vault'
+$credTool = Join-Path $root 'kredensial.py'
+$legacyEnv = Join-Path $credDir 'kredensial.env'
 if (-not (Test-Path $soul -PathType Leaf)) { throw "[gagal] SOUL tidak ditemukan: $soul. Set LAST_RITE_SETUP_ROOT atau letakkan SOUL.md di folder setup." }
 New-Item -ItemType Directory -Force -Path (Join-Path $root 'Sessions'),(Join-Path $root 'Skills'),$credDir | Out-Null
-if (-not (Test-Path $credFile)) { New-Item -ItemType File -Path $credFile | Out-Null }
+# Secret store terenkripsi: migrasi kredensial.env plaintext lama -> kredensial.vault (DPAPI + prefix acak)
+if (Test-Path $legacyEnv) {
+  & python $credTool migrate
+  if ($LASTEXITCODE -ne 0) { throw '[gagal] migrasi kredensial.env -> kredensial.vault' }
+}
+& icacls $credDir /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" /grant:r 'SYSTEM:(OI)(CI)F' | Out-Null
 if (-not (Test-Path $kb)) { New-Item -ItemType File -Path $kb | Out-Null }
 function Backup-File([string]$Path) {
   if (Test-Path $Path -PathType Leaf) {
@@ -44,8 +51,9 @@ Shared state:
 Before substantive work in every new session, read the canonical SOUL.
 
 Credential resolver:
-SERVICE_NAME -> <Service>.md -> CREDENTIAL_KEY -> kredensial.env.
-Read the service manifest first. Read only the targeted secret key from the secret store.
+SERVICE_NAME -> <Service>.md -> CREDENTIAL_KEY -> kredensial.py.
+Read the service manifest first. Secrets are DPAPI-encrypted; read only the targeted key with
+``python $credTool run KEY -- <command>`` (preferred) or ``python $credTool get KEY``. Never dump the store.
 Do not dump the secret store and do not automatically hunt credentials in agent-specific
 .env files, ~/.git-credentials, ~/.netrc, credential helpers, SSH keys, or other agent configs
 unless Endministrator explicitly instructs that source.
@@ -88,7 +96,7 @@ Shared state:
 - Knowledge Base: $kb
 
 Untuk autentikasi selalu manifest-first:
-SERVICE_NAME -> <Service>.md -> CREDENTIAL_KEY -> kredensial.env.
+SERVICE_NAME -> <Service>.md -> CREDENTIAL_KEY -> kredensial.py (``python $credTool run KEY -- <perintah>``).
 
 Jangan otomatis mencari service credential di ~/.hermes/.env, ~/.git-credentials,
 ~/.netrc, credential helper, SSH key, atau config agent lain kecuali Endministrator
@@ -134,7 +142,9 @@ if (Test-Path $soul -PathType Leaf) { '[ok] SOUL readable' }
 if (Test-Path (Join-Path $root 'Sessions') -PathType Container) { '[ok] Sessions tersedia' }
 if (Test-Path (Join-Path $root 'Skills') -PathType Container) { '[ok] Skills tersedia' }
 if (Test-Path $credDir -PathType Container) { '[ok] Credential directory tersedia' }
-if (Test-Path $credFile -PathType Leaf) { '[ok] Secret store tersedia' }
+if (Test-Path $credTool -PathType Leaf) { '[ok] Secret tool tersedia: kredensial.py' }
+if (Test-Path $credFile -PathType Leaf) { '[ok] Secret store terenkripsi tersedia' }
+if (Test-Path $legacyEnv) { Write-Warning 'kredensial.env plaintext masih ada' }
 $manifest = Get-ChildItem -LiteralPath $credDir -File -ErrorAction SilentlyContinue | Where-Object Name -IEQ 'github.md' | Select-Object -First 1
 if ($manifest) {
   Write-Output "[ok] GitHub manifest: $($manifest.FullName)"

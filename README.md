@@ -25,7 +25,8 @@ Argumen target opsional diteruskan ke installer, misalnya jalankan dari CMD/Powe
 - `grounded-search.py`: pencarian dan pencatatan Sessions.
 - `Sessions/`, `Skills/`, `knowledge-base.md`: state bersama.
 - `Skills/<name>/`: skill pihak ketiga yang di-vendor; lihat `SOURCE.md` di folder itu untuk URL + commit upstream.
-- `kredensial/`: manifest dan secret store lokal; jangan bagikan atau commit secret.
+- `kredensial/`: manifest `<Service>.md` + secret store terenkripsi `kredensial.vault` (DPAPI + prefix acak di `prefix.dat`); tidak di-commit.
+- `kredensial.py`: satu-satunya akses secret: `list`, `set KEY`, `run KEY -- <cmd>`, `get KEY`, `delete KEY`, `migrate` (kredensial.env lama -> vault).
 - `install-shared-adapters.ps1`: menyiapkan adapter untuk agent terdeteksi (Windows).
 - `install-shared-adapters.sh`: launcher POSIX; menjalankan installer tools.
 - `PROMPT-DEPLOY-SHARED.md`: prompt deployment; tidak dipanggil skrip Windows.
@@ -59,6 +60,8 @@ Shared state berada di folder setup ini. `LAST_RITE_SETUP_ROOT` dapat mengubah r
 python .\grounded-search.py search "kata kunci" --root $PWD
 python .\grounded-search.py record --root $PWD --agent hermes --topic "Topik" --question "Pertanyaan ringkas" --answer "Jawaban ringkas" --sources "URL atau sumber"
 ```
+
+Simpan secret: `python .\kredensial.py set GITHUB_TOKEN` (input tersembunyi). Pakai: `python .\kredensial.py run GITHUB_TOKEN -- gh api user`.
 
 Jangan catat password, token, atau secret. Policy menginstruksikan agent memakai helper; helper tidak berjalan otomatis di latar belakang.
 

@@ -1,4 +1,12 @@
 # Secret store — never commit
 kredensial/
+Sessions/
+*.vault
+prefix.dat
+*.bak
+*.bak.*
+*.tmp
+nul
 *.env
 !*.env.example
+__pycache__/
