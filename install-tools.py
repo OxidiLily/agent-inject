@@ -107,7 +107,7 @@ def install_headroom():
     options = {"stdin": subprocess.DEVNULL, "stdout": output, "stderr": subprocess.STDOUT, "cwd": str(Path.home()),
                "env": {**os.environ, "OPENAI_TARGET_API_URL": UPSTREAM}}
     if platform.system() == "Windows":
-        options["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         options["start_new_session"] = True
     subprocess.Popen([exe, "proxy", "--port", "8787"], **options)
