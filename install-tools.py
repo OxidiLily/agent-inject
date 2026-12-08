@@ -88,6 +88,10 @@ def headroom_healthy():
 
 
 def install_headroom():
+    # Running proxy locks the tool dir on Windows: reinstall would fail. Healthy proxy = already installed.
+    if headroom_executable() and headroom_healthy():
+        print(f"[ok] headroom installed, proxy already healthy: {HEADROOM_HEALTH} (upgrade: stop proxy, then `uv tool upgrade headroom-ai`)")
+        return
     run(["uv", "tool", "install", "--upgrade", "--force", "headroom-ai[proxy,code,ml]"])
     exe = headroom_executable()
     if not exe:
