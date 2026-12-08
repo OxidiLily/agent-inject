@@ -6,6 +6,8 @@ from urllib.request import urlopen
 from urllib.error import URLError, HTTPError
 
 HEADROOM_HEALTH = "http://127.0.0.1:8787/health"
+HEADROOM_V1 = "http://127.0.0.1:8787/v1"
+UPSTREAM = os.environ.get("HEADROOM_UPSTREAM", "http://localhost:20128")  # 9Router; proxy forwards OpenAI-style calls here
 
 ROOT = Path(__file__).resolve().parent
 SKILL_URL = "https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md"
@@ -98,7 +100,8 @@ def install_headroom():
     log = Path.home() / ".headroom" / "proxy.log"
     log.parent.mkdir(parents=True, exist_ok=True)
     output = log.open("ab")
-    options = {"stdin": subprocess.DEVNULL, "stdout": output, "stderr": subprocess.STDOUT, "cwd": str(Path.home())}
+    options = {"stdin": subprocess.DEVNULL, "stdout": output, "stderr": subprocess.STDOUT, "cwd": str(Path.home()),
+               "env": {**os.environ, "OPENAI_TARGET_API_URL": UPSTREAM}}
     if platform.system() == "Windows":
         options["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     else:
@@ -111,6 +114,50 @@ def install_headroom():
             return
         time.sleep(2)
     raise RuntimeError(f"headroom proxy did not become healthy in 180s; inspect {log}")
+
+
+def hermes_home():
+    """Hermes data dir per OS: Windows %LOCALAPPDATA%/hermes, else ~/.hermes."""
+    if os.environ.get("HERMES_HOME"): return Path(os.environ["HERMES_HOME"])
+    if platform.system() == "Windows" and os.environ.get("LOCALAPPDATA"): return Path(os.environ["LOCALAPPDATA"]) / "hermes"
+    return Path.home() / ".hermes"
+
+
+def hermes_cmd(*args, check=True):
+    return subprocess.run(["hermes", *args], capture_output=True, text=True, check=check)
+
+
+def route_hermes_via_headroom():
+    """Point Hermes at headroom only when headroom forwards to the current upstream; else leave config alone."""
+    if not shutil.which("hermes"): return print("[skip] hermes not found; headroom routing not applied")
+    cur = hermes_cmd("config", "get", "model.base_url", check=False).stdout.strip().splitlines()
+    cur = cur[-1].strip() if cur else ""
+    if cur.rstrip("/") == HEADROOM_V1: return print("[ok] hermes already routed via headroom")
+    if cur.rstrip("/") != UPSTREAM.rstrip("/") + "/v1":
+        return print(f"[skip] hermes model.base_url={cur!r} is not {UPSTREAM}/v1; set HEADROOM_UPSTREAM to that origin and rerun")
+    try:
+        with urlopen(HEADROOM_V1 + "/models", timeout=20) as r: ok = r.status == 200 and b'"data"' in r.read()
+    except (URLError, HTTPError, OSError): ok = False
+    if not ok: return print("[warn] headroom does not reach upstream; hermes config unchanged")
+    hermes_cmd("config", "set", "model.base_url", HEADROOM_V1)
+    print(f"[ok] hermes model.base_url {cur} -> {HEADROOM_V1} (rollback: hermes config set model.base_url {cur})")
+
+
+def install_rtk_hermes():
+    if not (shutil.which("hermes") and shutil.which("rtk")): return print("[skip] rtk/hermes missing; rtk hermes integration not applied")
+    if (hermes_home() / "plugins" / "rtk-rewrite").is_dir(): return print("[ok] rtk-rewrite plugin already installed for hermes")
+    run(["rtk", "init", "-g", "--agent", "hermes", "--auto-patch"])
+
+
+def install_ponytail():
+    if not shutil.which("hermes"): return print("[skip] hermes not found; ponytail not installed")
+    if "ponytail" in hermes_cmd("plugins", "list", check=False).stdout: return print("[ok] ponytail plugin already installed")
+    if hermes_cmd("plugins", "install", "DietrichGebert/ponytail", "--enable", check=False).returncode == 0: return print("[ok] ponytail installed")
+    # Hermes install check rejects plugin.json schema (upstream INSTALL.md): manual clone + enable
+    dest = hermes_home() / "plugins" / "ponytail"
+    if not dest.exists() and shutil.which("git"): run(["git", "clone", "--depth", "1", "https://github.com/DietrichGebert/ponytail.git", dest])
+    hermes_cmd("plugins", "enable", "ponytail")
+    print("[ok] ponytail cloned + enabled; restart hermes")
 
 
 def install_9router():
@@ -138,7 +185,7 @@ def install_9router_skill():
 def main():
     print(f"Platform: {platform.system()} / {platform.machine()}")
     if platform.system() not in {"Windows", "Linux", "Darwin"}: raise RuntimeError("Unsupported operating system")
-    install_rtk(); install_python_tools(); install_headroom(); install_9router(); install_9router_skill()
+    install_rtk(); install_rtk_hermes(); install_python_tools(); install_headroom(); route_hermes_via_headroom(); install_ponytail(); install_9router(); install_9router_skill()
     print("[ok] All requested install steps completed; restart agent sessions if needed")
 
 

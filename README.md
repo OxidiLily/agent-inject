@@ -11,7 +11,7 @@ Setup adapter/policy tersedia via Windows BAT dan POSIX shell. Instalasi tool li
 
 Instalasi dapat memasang package software dan memodifikasi user-level skills/channels. Pastikan `winget` (Windows) atau Homebrew (macOS/Linux), `uv`, dan Python tersedia. Bila prasyarat hilang, skrip berhenti dan berikan petunjuk resmi; ia tidak memasang manager itu otomatis.
 
-Argumen target opsional diteruskan ke installer, misalnya jalankan dari CMD/PowerShell: `install-shared-adapters.bat codex`. Untuk menjalankan injeksi saja, `inject-agent-policy.bat` tetap tersedia.
+Argumen target opsional diteruskan ke installer, misalnya jalankan dari CMD/PowerShell: `install-shared-adapters.bat codex`. Injeksi saja: `python inject-agent-policy.py`.
 
 ## File utama
 
@@ -19,8 +19,7 @@ Argumen target opsional diteruskan ke installer, misalnya jalankan dari CMD/Powe
 - `install-shared-adapters.sh`: launcher Linux/macOS untuk pemasangan tools.
 - `install-tools.py`: installer tools lintas OS.
 - `install-tools.ps1`: wrapper Windows.
-- `inject-agent-policy.ps1`: menyisipkan atau memperbarui blok policy bertanda.
-- `inject-agent-policy.bat`: menjalankan injeksi saja.
+- `inject-agent-policy.py`: menyisipkan/memperbarui blok policy bertanda (lintas OS). `.ps1` = pembungkus.
 - `SOUL.md`: policy kanonis yang dibaca agent.
 - `grounded-search.py`: pencarian dan pencatatan Sessions.
 - `Sessions/`, `Skills/`, `knowledge-base.md`: state bersama.
@@ -29,27 +28,37 @@ Argumen target opsional diteruskan ke installer, misalnya jalankan dari CMD/Powe
 - `kredensial.py`: satu-satunya akses secret: `list`, `set KEY`, `run KEY -- <cmd>`, `get KEY`, `delete KEY`, `migrate` (kredensial.env lama -> vault).
 - `install-shared-adapters.ps1`: menyiapkan adapter untuk agent terdeteksi (Windows).
 - `install-shared-adapters.sh`: launcher POSIX; menjalankan installer tools.
-- `PROMPT-DEPLOY-SHARED.md`: prompt deployment; tidak dipanggil skrip Windows.
 
 Jangan hapus `SOUL.md`, `grounded-search.py`, `Sessions/`, `Skills/`, `knowledge-base.md`, atau `kredensial/`: skrip/policy merujuknya. File `.ps1` juga diperlukan sebagai implementasi yang dipanggil BAT. `inject-agent-policy.bat` opsional bila selalu memakai BAT gabungan.
 
-## Target konfigurasi
+## Target konfigurasi (per OS)
 
-- Hermes: `$env:HERMES_HOME` jika disetel; default injektor `C:\Users\<user>\AppData\Local\hermes`.
-- Claude Code: `$HOME\.claude\CLAUDE.md`.
-- Codex: `$env:CODEX_HOME\AGENTS.md` jika disetel; jika tidak `$HOME\.codex\AGENTS.md`.
-- OpenCode: `$HOME\.config\opencode\AGENTS.md`.
-- OpenClaw: `$env:OPENCLAW_WORKSPACE` jika disetel; jika tidak `$HOME\.openclaw\workspace\AGENTS.md` dan `SOUL.md`.
+Injeksi policy: `inject-agent-policy.py` (Windows, Linux, macOS; `.ps1` hanya pembungkus). Argumen opsional: home alternatif.
 
-Shared state berada di folder setup ini. `LAST_RITE_SETUP_ROOT` dapat mengubah root yang dipakai adapter installer. `inject-agent-policy.ps1` menerima `-TargetHome` untuk home alternatif.
+| Agent | Windows | Linux / macOS |
+|---|---|---|
+| Hermes | `$HERMES_HOME` atau `%LOCALAPPDATA%\hermes` (`SOUL.md`, `AGENTS.md`, `profiles/*/SOUL.md`) | `$HERMES_HOME` atau `~/.hermes` |
+| Claude Code | `~\.claude\CLAUDE.md` | `~/.claude/CLAUDE.md` |
+| Codex | `$CODEX_HOME` atau `~\.codex` + `AGENTS.md` | sama, `~/.codex/AGENTS.md` |
+| OpenCode | `$XDG_CONFIG_HOME` atau `~\.config` + `opencode/AGENTS.md` | sama |
+| OpenClaw | `$OPENCLAW_WORKSPACE` atau `~\.openclaw\workspace` (`AGENTS.md`, `SOUL.md`) | sama |
+
+`LAST_RITE_SETUP_ROOT` mengubah root shared state.
+
+## Integrasi Hermes oleh `install-tools.py`
+
+- RTK: `rtk init -g --agent hermes --auto-patch` (plugin `rtk-rewrite`).
+- Ponytail: `hermes plugins install DietrichGebert/ponytail --enable`; fallback clone ke `<HERMES_HOME>/plugins/ponytail` + `hermes plugins enable ponytail`.
+- Headroom: proxy `:8787` dijalankan dengan `OPENAI_TARGET_API_URL` (default `http://localhost:20128`, ubah via `HEADROOM_UPSTREAM`). `model.base_url` Hermes dialihkan ke `http://127.0.0.1:8787/v1` hanya bila base_url lama = upstream dan proxy terbukti meneruskan `/v1/models`. Rollback: `hermes config set model.base_url <url lama>`.
+- Semua langkah Hermes dilewati bila `hermes` tidak ada. Restart Hermes setelahnya.
 
 ## Persyaratan dan batasan
 
 - Windows: PowerShell 5.1+, Python 3.10+, winget, uv.
 - macOS/Linux: Python 3.10+, Homebrew, uv; launcher `install-shared-adapters.sh`.
 - Skrip tidak memasang package manager atau uv bila hilang. Ikuti URL instalasi resmi yang dicetak, lalu jalankan ulang.
-- Adapter hanya dibuat bila executable agent terdeteksi. POSIX launcher saat ini memasang tools; belum mem-port adapter/policy injection PowerShell.
-- Installer memasang RTK, Browser Use CLI + skill, Agent Reach defaults + skill, dan mengunduh 9Router skill ke shared Skills.
+- Adapter hanya dibuat bila executable agent terdeteksi. POSIX launcher menjalankan injeksi policy (Python) lalu tools; adapter bootstrap `install-shared-adapters.ps1` masih khusus Windows.
+- Installer memasang RTK, Headroom, Ponytail, Browser Use CLI + skill, Agent Reach defaults + skill, dan mengunduh 9Router skill ke shared Skills.
 - Tidak memasang cloud credentials, logins, atau API keys.
 - Setiap tahap memverifikasi command bila tersedia. Kegagalan menghentikan alur; package yang sudah terpasang tidak otomatis di-rollback.
 - Browser Use dan Agent Reach setup dapat mengubah user-level skill/channel files. Review hasil dan mulai ulang agent bila perlu.
@@ -70,7 +79,7 @@ Jangan catat password, token, atau secret. Policy menginstruksikan agent memakai
 ```powershell
 Test-Path .\grounded-search.py
 python .\grounded-search.py search "kata kunci uji" --root $PWD
-Select-String -Path "$HOME\AppData\Local\hermes\SOUL.md" -Pattern 'MULAI linux-dashboard'
+Select-String -Path "$env:LOCALAPPDATA\hermes\SOUL.md" -Pattern 'MULAI linux-dashboard'
 ```
 
 Pencarian tanpa hasil menampilkan pesan informatif; itu bukan error.
