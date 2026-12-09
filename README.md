@@ -50,6 +50,7 @@ Injeksi policy: `inject-agent-policy.py` (Windows, Linux, macOS; `.ps1` hanya pe
 - RTK: `rtk init -g --agent hermes --auto-patch` (plugin `rtk-rewrite`).
 - Ponytail: `hermes plugins install DietrichGebert/ponytail --enable`; fallback clone ke `<HERMES_HOME>/plugins/ponytail` + `hermes plugins enable ponytail`.
 - Headroom: proxy `:8787` dijalankan dengan `OPENAI_TARGET_API_URL` (default `http://localhost:20128`, ubah via `HEADROOM_UPSTREAM`). `model.base_url` Hermes dialihkan ke `http://127.0.0.1:8787/v1` hanya bila base_url lama = upstream dan proxy terbukti meneruskan `/v1/models`. Rollback: `hermes config set model.base_url <url lama>`.
+- Autostart (`install_autostart`): Windows = registry `HKCU\...\Run\LastRite-Services`; Linux = `systemd --user` unit `last-rite-services`; macOS belum (tambah launchd agent yang menjalankan `install-tools.py --start`). Saat login menjalankan `install-tools.py --start`: hidupkan 9Router (:20128) dan proxy headroom (:8787) tanpa jendela, hanya bila belum listening. Hapus: `reg delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v LastRite-Services /f`.
 - Semua langkah Hermes dilewati bila `hermes` tidak ada. Restart Hermes setelahnya.
 
 ## Persyaratan dan batasan

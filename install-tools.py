@@ -20,7 +20,7 @@ def install_rtk():
     osname = platform.system()
     if osname == "Windows":
         if not shutil.which("winget"): raise RuntimeError("winget unavailable; install RTK manually from https://github.com/rtk-ai/rtk")
-        listed = subprocess.run(["winget", "list", "--id", "rtk-ai.rtk", "--exact"], capture_output=True, text=True)
+        listed = subprocess.run(["winget", "list", "--id", "rtk-ai.rtk", "--exact"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if listed.returncode != 0 or "rtk-ai.rtk" not in listed.stdout:
             run(["winget", "install", "--id", "rtk-ai.rtk", "--exact", "--accept-source-agreements", "--accept-package-agreements"])
         else: print("[ok] RTK already installed via winget")
@@ -43,7 +43,7 @@ def install_rtk():
 def install_uv():
     if shutil.which("uv"): return
     if platform.system() == "Windows" and shutil.which("winget"):
-        listed=subprocess.run(["winget","list","--id","astral-sh.uv","--exact"],capture_output=True,text=True)
+        listed=subprocess.run(["winget","list","--id","astral-sh.uv","--exact"],capture_output=True,text=True,encoding="utf-8",errors="replace")
         if listed.returncode != 0 or "astral-sh.uv" not in listed.stdout: run(["winget", "install", "--id=astral-sh.uv", "-e", "--accept-source-agreements", "--accept-package-agreements"])
     elif platform.system() in {"Linux", "Darwin"} and shutil.which("brew"):
         if subprocess.run(["brew","list","--versions","uv"],capture_output=True).returncode: run(["brew", "install", "uv"])
@@ -87,6 +87,54 @@ def headroom_healthy():
         return False
 
 
+def spawn_hidden(cmd, log, env=None):
+    """Detached, windowless background process (Windows: no console; POSIX: new session)."""
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("ab") as out:
+        opts = {"stdin": subprocess.DEVNULL, "stdout": out, "stderr": subprocess.STDOUT, "cwd": str(Path.home()), "env": {**os.environ, **(env or {})}}
+        if platform.system() == "Windows": opts["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+        else: opts["start_new_session"] = True
+        subprocess.Popen(list(map(str, cmd)), **opts)
+
+
+def start_headroom(exe):
+    spawn_hidden([exe, "proxy", "--port", "8787"], Path.home() / ".headroom" / "proxy.log", {"OPENAI_TARGET_API_URL": UPSTREAM})
+
+
+def port_open(port):
+    import socket
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def start_services():
+    """Autostart entry: start 9Router and headroom proxy if not already listening. No installs."""
+    router = shutil.which("9router")
+    if router and not port_open(20128): spawn_hidden([router, "-n", "--skip-update"], Path.home() / ".9router-autostart.log")
+    exe = headroom_executable()
+    if exe and not headroom_healthy(): start_headroom(exe)
+
+
+def install_autostart():
+    """Register logon autostart: Windows HKCU Run key, Linux systemd --user. macOS: not implemented."""
+    me = Path(__file__).resolve()
+    system = platform.system()
+    if system == "Windows":
+        pw = Path(sys.executable).with_name("pythonw.exe")  # same interpreter as installer; pythonw = no console window
+        py = str(pw) if pw.is_file() else sys.executable
+        # HKCU Run: per-user logon autostart, no admin needed (schtasks ONLOGON requires admin)
+        run(["reg", "add", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run", "/v", "LastRite-Services", "/t", "REG_SZ", "/d", f'"{py}" "{me}" --start', "/f"])
+    elif system == "Linux" and shutil.which("systemctl"):
+        unit = Path.home() / ".config/systemd/user/last-rite-services.service"
+        unit.parent.mkdir(parents=True, exist_ok=True)
+        unit.write_text("[Unit]\nDescription=Last Rite services (9Router, headroom)\n\n[Service]\nType=oneshot\nExecStart=%s %s --start\n\n[Install]\nWantedBy=default.target\n" % (sys.executable, me))
+        run(["systemctl", "--user", "daemon-reload"]); run(["systemctl", "--user", "enable", "last-rite-services.service"])
+    else:
+        return print("[skip] autostart not implemented for this OS (macOS: add a launchd agent running `install-tools.py --start`)")
+    print("[ok] autostart registered: 9Router + headroom start at login")
+
+
 def install_headroom():
     # Running proxy locks the tool dir on Windows: reinstall would fail. Healthy proxy = already installed.
     if headroom_executable() and headroom_healthy():
@@ -101,17 +149,8 @@ def install_headroom():
         print(f"[ok] headroom proxy already healthy: {HEADROOM_HEALTH}")
         return
 
+    start_headroom(exe)
     log = Path.home() / ".headroom" / "proxy.log"
-    log.parent.mkdir(parents=True, exist_ok=True)
-    output = log.open("ab")
-    options = {"stdin": subprocess.DEVNULL, "stdout": output, "stderr": subprocess.STDOUT, "cwd": str(Path.home()),
-               "env": {**os.environ, "OPENAI_TARGET_API_URL": UPSTREAM}}
-    if platform.system() == "Windows":
-        options["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-    else:
-        options["start_new_session"] = True
-    subprocess.Popen([exe, "proxy", "--port", "8787"], **options)
-    output.close()
     for _ in range(90):
         if headroom_healthy():
             print(f"[ok] headroom proxy running in background: {HEADROOM_HEALTH} (log: {log})")
@@ -128,7 +167,7 @@ def hermes_home():
 
 
 def hermes_cmd(*args, check=True):
-    return subprocess.run(["hermes", *args], capture_output=True, text=True, check=check)
+    return subprocess.run(["hermes", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=check)
 
 
 def route_hermes_via_headroom():
@@ -167,7 +206,7 @@ def install_ponytail():
 def install_9router():
     npm = shutil.which("npm")
     if not npm: raise RuntimeError("npm unavailable; install Node.js then rerun")
-    listed = subprocess.run([npm, "list", "-g", "9router", "--depth=0"], capture_output=True, text=True)
+    listed = subprocess.run([npm, "list", "-g", "9router", "--depth=0"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if listed.returncode == 0 and "9router@" in listed.stdout:
         print("[ok] 9router already installed globally")
     else:
@@ -187,9 +226,10 @@ def install_9router_skill():
 
 
 def main():
+    if "--start" in sys.argv: return start_services()
     print(f"Platform: {platform.system()} / {platform.machine()}")
     if platform.system() not in {"Windows", "Linux", "Darwin"}: raise RuntimeError("Unsupported operating system")
-    install_rtk(); install_rtk_hermes(); install_python_tools(); install_headroom(); route_hermes_via_headroom(); install_ponytail(); install_9router(); install_9router_skill()
+    install_rtk(); install_rtk_hermes(); install_python_tools(); install_headroom(); route_hermes_via_headroom(); install_ponytail(); install_9router(); install_9router_skill(); install_autostart()
     print("[ok] All requested install steps completed; restart agent sessions if needed")
 
 
