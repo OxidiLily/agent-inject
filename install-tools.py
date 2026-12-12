@@ -61,14 +61,16 @@ def install_python_tools():
         raise RuntimeError("Python 3.10+ unavailable; install Python, then rerun")
     py = shutil.which("python") or shutil.which("python3")
     run([py, "-c", "import sys; assert sys.version_info >= (3, 10), 'Python 3.10+ required'"])
-    run(["uv", "tool", "install", "--upgrade", "--force", "browser-use"])
-    if shutil.which("browser-use"):
-        run(["browser-use", "--help"]); run(["browser-use", "skill", "install"])
-    else: print("[warn] browser-use installed; reopen terminal to refresh PATH")
-    run(["uv", "tool", "install", "--force", "https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip"])
-    if shutil.which("agent-reach"):
-        run(["agent-reach", "setup"]); run(["agent-reach", "channels"])
-    else: print("[warn] agent-reach installed; reopen terminal and run agent-reach setup")
+    if shutil.which("browser-use"): print("[ok] browser-use already installed (upgrade: uv tool upgrade browser-use)")
+    else:
+        run(["uv", "tool", "install", "--upgrade", "--force", "browser-use"])
+        if shutil.which("browser-use"): run(["browser-use", "--help"]); run(["browser-use", "skill", "install"])
+        else: print("[warn] browser-use installed; reopen terminal to refresh PATH")
+    if shutil.which("agent-reach"): print("[ok] agent-reach already installed")
+    else:
+        run(["uv", "tool", "install", "--force", "https://github.com/Panniantong/Agent-Reach/releases/latest/download/agent-reach.zip"])
+        if shutil.which("agent-reach"): run(["agent-reach", "setup"]); run(["agent-reach", "channels"])
+        else: print("[warn] agent-reach installed; reopen terminal and run agent-reach setup")
 
 
 def headroom_executable():
@@ -203,6 +205,31 @@ def install_ponytail():
     print("[ok] ponytail cloned + enabled; restart hermes")
 
 
+def claude_settings_text():
+    f = Path.home() / ".claude" / "settings.json"
+    return f.read_text(encoding="utf-8", errors="replace") if f.is_file() else ""
+
+
+def install_rtk_claude():
+    """RTK PreToolUse hook for Claude Code (settings.json + RTK.md). Idempotent."""
+    if not (shutil.which("claude") and shutil.which("rtk")): return print("[skip] rtk/claude missing; rtk claude hook not applied")
+    if "rtk" in claude_settings_text() and (Path.home() / ".claude" / "RTK.md").is_file(): return print("[ok] rtk hook already installed for claude")
+    run(["rtk", "init", "-g", "--auto-patch"])
+    print("[ok] rtk hook installed for claude; restart Claude Code")
+
+
+def install_ponytail_claude():
+    """Ponytail plugin for Claude Code via native `claude plugin` CLI. Idempotent."""
+    if not shutil.which("claude"): return print("[skip] claude not found; ponytail (claude) not installed")
+    def claude(*a): return subprocess.run(["claude", "plugin", *a], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if "ponytail@" in claude("list").stdout: return print("[ok] ponytail plugin already installed for claude")
+    if "ponytail" not in claude("marketplace", "list").stdout:
+        r = claude("marketplace", "add", "DietrichGebert/ponytail")
+        if r.returncode: return print(f"[warn] ponytail marketplace add failed: {(r.stdout + r.stderr).strip()[:200]}")
+    r = claude("install", "ponytail@ponytail")
+    print("[ok] ponytail installed for claude; restart Claude Code" if r.returncode == 0 else f"[warn] ponytail install failed: {(r.stdout + r.stderr).strip()[:200]}")
+
+
 def install_9router():
     npm = shutil.which("npm")
     if not npm: raise RuntimeError("npm unavailable; install Node.js then rerun")
@@ -229,7 +256,7 @@ def main():
     if "--start" in sys.argv: return start_services()
     print(f"Platform: {platform.system()} / {platform.machine()}")
     if platform.system() not in {"Windows", "Linux", "Darwin"}: raise RuntimeError("Unsupported operating system")
-    install_rtk(); install_rtk_hermes(); install_python_tools(); install_headroom(); route_hermes_via_headroom(); install_ponytail(); install_9router(); install_9router_skill(); install_autostart()
+    install_rtk(); install_rtk_hermes(); install_rtk_claude(); install_python_tools(); install_headroom(); route_hermes_via_headroom(); install_ponytail(); install_ponytail_claude(); install_9router(); install_9router_skill(); install_autostart()
     print("[ok] All requested install steps completed; restart agent sessions if needed")
 
 

@@ -1,4 +1,4 @@
-param(
+﻿param(
   [ValidateSet('all','claude','codex','hermes','opencode','openclaw')]
   [string]$Target = 'all'
 )
@@ -64,9 +64,10 @@ Shared writes must re-read current state first and record provenance as Agent: $
 function Install-Agent([string]$Id,[string]$Command,[string]$Path,[string]$Header) {
   if (-not (Get-Command $Command -ErrorAction SilentlyContinue)) { Write-Output "[skip] $Command tidak terdeteksi"; return }
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Path) | Out-Null
-  Backup-File $Path
+  # Jangan timpa file yang sudah ada: isinya bisa memuat blok RTK (@RTK.md) / user. Blok policy dikelola inject-agent-policy.py.
+  if (Test-Path -LiteralPath $Path -PathType Leaf) { Write-Output "[keep] $Command`: $Path (sudah ada; policy via inject-agent-policy.py)"; return }
   $text = "$Header`r`n`r`n$(Shared-Block $Id)"
-  Set-Content -LiteralPath $Path -Value $text -Encoding utf8
+  [IO.File]::WriteAllText($Path, $text, (New-Object Text.UTF8Encoding($false)))
   Write-Output "[ok] $Command`: $Path"
 }
 function Install-Claude { Install-Agent 'claude' 'claude' (Join-Path $HOME '.claude/CLAUDE.md') '# Last Rite Bootstrap — Claude Code' }
