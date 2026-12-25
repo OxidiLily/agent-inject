@@ -204,6 +204,8 @@ def route_hermes_via_headroom():
 def install_rtk_hermes():
     if not (shutil.which("hermes") and shutil.which("rtk")): return print("[skip] rtk/hermes missing; rtk hermes integration not applied")
     if (hermes_home() / "plugins" / "rtk-rewrite").is_dir(): return print("[ok] rtk-rewrite plugin already installed for hermes")
+    # rtk defaults to ~/.hermes, which Hermes on Windows does not read
+    os.environ["HERMES_HOME"] = str(hermes_home())
     run(["rtk", "init", "-g", "--agent", "hermes", "--auto-patch"])
 
 

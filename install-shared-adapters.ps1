@@ -81,8 +81,10 @@ function Install-Codex {
 }
 function Install-Hermes {
   if (-not (Get-Command hermes -ErrorAction SilentlyContinue)) { Write-Output '[skip] hermes tidak terdeteksi'; return }
-  $dir = if ($env:HERMES_HOME) { $env:HERMES_HOME } else { Join-Path $HOME '.hermes' }
-  $path = Join-Path $dir 'SOUL.md'; New-Item -ItemType Directory -Force -Path $dir | Out-Null; Backup-File $path
+  $dir = if ($env:HERMES_HOME) { $env:HERMES_HOME } else { Join-Path $env:LOCALAPPDATA 'hermes' }  # Windows: bukan ~/.hermes; samakan dengan inject-agent-policy.py dan install-tools.py
+  $path = Join-Path $dir 'SOUL.md'; New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  # Ini SOUL.md yang benar-benar dipakai Hermes: jangan timpa persona user / blok policy.
+  if (Test-Path -LiteralPath $path -PathType Leaf) { Write-Output "[keep] hermes: $path (sudah ada; policy via inject-agent-policy.py)"; return }
   @"
 # Last Rite — Hermes Identity Bootstrap
 
@@ -103,7 +105,7 @@ Shared state:
 Untuk autentikasi selalu manifest-first:
 SERVICE_NAME -> <Service>.md -> CREDENTIAL_KEY -> kredensial.py (``python $credTool run KEY -- <perintah>``).
 
-Jangan otomatis mencari service credential di ~/.hermes/.env, ~/.git-credentials,
+Jangan otomatis mencari service credential di $(Join-Path $dir '.env'), ~/.git-credentials,
 ~/.netrc, credential helper, SSH key, atau config agent lain kecuali Endministrator
 secara eksplisit meminta sumber tersebut atau itu memang credential internal Hermes.
 
