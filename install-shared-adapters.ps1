@@ -18,7 +18,9 @@ if (-not (Test-Path $soul -PathType Leaf)) { throw "[gagal] SOUL tidak ditemukan
 New-Item -ItemType Directory -Force -Path (Join-Path $root 'Sessions'),(Join-Path $root 'Skills'),$credDir | Out-Null
 # Secret store terenkripsi: migrasi kredensial.env plaintext lama -> kredensial.vault (DPAPI + prefix acak)
 if (Test-Path $legacyEnv) {
-  & python $credTool migrate
+  . (Join-Path $PSScriptRoot 'find-python.ps1')
+  $py = Find-Python
+  & $py $credTool migrate
   if ($LASTEXITCODE -ne 0) { throw '[gagal] migrasi kredensial.env -> kredensial.vault' }
 }
 & icacls $credDir /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" /grant:r 'SYSTEM:(OI)(CI)F' | Out-Null

@@ -19,6 +19,7 @@ Argumen target opsional diteruskan ke installer, misalnya jalankan dari CMD/Powe
 - `install-shared-adapters.sh`: launcher Linux/macOS untuk pemasangan tools.
 - `install-tools.py`: installer tools lintas OS.
 - `install-tools.ps1`: wrapper Windows.
+- `find-python.ps1`: mencari Python 3.10+ yang benar-benar jalan (melewati alias Microsoft Store); dipakai semua `.ps1`.
 - `inject-agent-policy.py`: menyisipkan/memperbarui blok policy bertanda (lintas OS). `.ps1` = pembungkus.
 - `SOUL.md`: policy kanonis yang dibaca agent.
 - `grounded-search.py`: pencarian dan pencatatan Sessions.

@@ -57,10 +57,7 @@ def install_uv():
 
 def install_python_tools():
     install_uv()
-    if not shutil.which("python") and not shutil.which("python3"):
-        raise RuntimeError("Python 3.10+ unavailable; install Python, then rerun")
-    py = shutil.which("python") or shutil.which("python3")
-    run([py, "-c", "import sys; assert sys.version_info >= (3, 10), 'Python 3.10+ required'"])
+    run([sys.executable, "-c", "import sys; assert sys.version_info >= (3, 10), 'Python 3.10+ required'"])
     if shutil.which("browser-use"): print("[ok] browser-use already installed (upgrade: uv tool upgrade browser-use)")
     else:
         run(["uv", "tool", "install", "--upgrade", "--force", "browser-use"])
