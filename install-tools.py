@@ -240,7 +240,8 @@ def install_9router():
     if listed.returncode == 0 and "9router@" in listed.stdout:
         print("[ok] 9router already installed globally")
     else:
-        run([npm, "install", "-g", "9router"])
+        # Flag, not `npm config set`: that would overwrite the user's existing allow-scripts list.
+        run([npm, "install", "-g", "--allow-scripts=9router", "9router"])
     binary = shutil.which("9router")
     if binary: run([binary, "--version"])
     else: print("[warn] 9router installed; reopen terminal to refresh PATH")
