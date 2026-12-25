@@ -8,6 +8,7 @@ from urllib.error import URLError, HTTPError
 HEADROOM_HEALTH = "http://127.0.0.1:8787/health"
 HEADROOM_V1 = "http://127.0.0.1:8787/v1"
 UPSTREAM = os.environ.get("HEADROOM_UPSTREAM", "http://localhost:20128")  # 9Router; proxy forwards OpenAI-style calls here
+ROUTER_HOST = os.environ.get("NINEROUTER_HOST", "127.0.0.1")  # 9router itself defaults to 0.0.0.0 (whole LAN)
 
 ROOT = Path(__file__).resolve().parent
 SKILL_URL = "https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router/SKILL.md"
@@ -116,9 +117,18 @@ def port_open(port):
 def start_services():
     """Autostart entry: start 9Router and headroom proxy if not already listening. No installs."""
     router = shutil.which("9router")
-    if router and not port_open(20128): spawn_hidden([router, "-n", "--skip-update"], Path.home() / ".9router-autostart.log")
+    if router and not port_open(20128): spawn_hidden([router, "--tray", "-n", "--skip-update", "-H", ROUTER_HOST], Path.home() / ".9router-autostart.log")
     exe = headroom_executable()
     if exe and not headroom_healthy(): start_headroom(exe)
+
+
+def start_now():
+    """Start services right after install, so the first use does not need a re-login."""
+    start_services()
+    for _ in range(60):
+        if port_open(20128): return print("[ok] 9Router running: http://localhost:20128 (tray icon; may sit under the ^ overflow)")
+        time.sleep(1)
+    print(f"[warn] 9Router not listening on :20128 after 60s; inspect {Path.home() / '.9router-autostart.log'}")
 
 
 def install_autostart():
@@ -262,7 +272,7 @@ def main():
     if "--start" in sys.argv: return start_services()
     print(f"Platform: {platform.system()} / {platform.machine()}")
     if platform.system() not in {"Windows", "Linux", "Darwin"}: raise RuntimeError("Unsupported operating system")
-    install_rtk(); install_rtk_hermes(); install_rtk_claude(); install_python_tools(); install_headroom(); route_hermes_via_headroom(); install_ponytail(); install_ponytail_claude(); install_9router(); install_9router_skill(); install_autostart()
+    install_rtk(); install_rtk_hermes(); install_rtk_claude(); install_python_tools(); install_headroom(); route_hermes_via_headroom(); install_ponytail(); install_ponytail_claude(); install_9router(); install_9router_skill(); install_autostart(); start_now()
     print("[ok] All requested install steps completed; restart agent sessions if needed")
 
 
