@@ -1,4 +1,4 @@
-# Dot-source dari install-tools.ps1. Menyiapkan prasyarat Windows supaya installer tidak perlu diulang di terminal baru.
+# Dot-source dari install-tools.ps1 dan install-shared-adapters.ps1. Menyiapkan prasyarat Windows supaya installer tidak perlu diulang di terminal baru.
 
 # Tambahkan entri PATH registry (Machine + User) yang belum ada di proses ini.
 function Update-SessionPath {
@@ -32,6 +32,42 @@ function Set-PythonFirst([string]$PythonExe) {
   # Menghapus variabel yang tidak ada = cara murah menyiarkan WM_SETTINGCHANGE agar terminal baru membaca PATH baru.
   [Environment]::SetEnvironmentVariable('LAST_RITE_PATH_REFRESH', $null, 'User')
   Write-Output "[ok] PATH user: $dir ditaruh paling depan (sebelumnya python -> $($current.Source))"
+}
+
+# Tambahkan $Dir di akhir PATH user (permanen) dan PATH proses ini, bila belum ada.
+function Add-UserPath([string]$Dir) {
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+  try {
+    $old = [string]$key.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    $have = @([Environment]::ExpandEnvironmentVariables($old) -split ';' | ForEach-Object { $_.TrimEnd('\') })
+    if ($have -notcontains $Dir.TrimEnd('\')) {
+      $key.SetValue('Path', ((@($old -split ';' | Where-Object { $_ }) + $Dir) -join ';'), 'ExpandString')
+      Write-Output "[ok] PATH user: + $Dir"
+    }
+  } finally { $key.Close() }
+  [Environment]::SetEnvironmentVariable('LAST_RITE_PATH_REFRESH', $null, 'User')
+  if (@($env:PATH -split ';' | ForEach-Object { $_.TrimEnd('\') }) -notcontains $Dir.TrimEnd('\')) { $env:PATH += ";$Dir" }
+}
+
+# Agent bawaan. Installer resmi menaruh claude.exe di ~\.local\bin tetapi tidak mengubah PATH.
+# Gagal = peringatan saja, supaya agent lain tetap diproses.
+function Install-ClaudeCode([string]$BinDir = (Join-Path $HOME '.local\bin'), [string]$Url = 'https://claude.ai/install.ps1') {
+  if (Get-Command claude -ErrorAction SilentlyContinue) { Write-Output '[ok] Claude Code tersedia'; return }
+  $exe = Join-Path $BinDir 'claude.exe'
+  if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+    Write-Output "[run] Memasang Claude Code ($Url)..."
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) "claude-install-$([guid]::NewGuid().ToString('N')).ps1"
+    try {
+      [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+      Invoke-WebRequest -Uri $Url -OutFile $tmp -UseBasicParsing
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tmp
+      if ($LASTEXITCODE -ne 0) { throw "installer keluar dengan kode $LASTEXITCODE" }
+      if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "$exe tidak ditemukan setelah instalasi" }
+    } catch { Write-Warning "Claude Code gagal dipasang: $($_.Exception.Message). Pasang manual: https://code.claude.com/docs/en/setup"; return }
+    finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+  }
+  Add-UserPath $BinDir
+  Write-Output "[ok] Claude Code: $exe"
 }
 
 # winget resmi lewat modul Microsoft.WinGet.Client: https://github.com/microsoft/winget-cli

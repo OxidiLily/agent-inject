@@ -252,6 +252,8 @@ def install_9router_skill():
     target.parent.mkdir(parents=True, exist_ok=True)
     with urlopen(SKILL_URL, timeout=30) as response: content = response.read()
     if not content.startswith(b"---") or b"name: 9router" not in content: raise RuntimeError("Upstream 9Router skill failed validation")
+    content = content.replace(b"\r\n", b"\n")  # LF, matches .gitattributes
+    if target.is_file() and target.read_bytes() == content: return print(f"[ok] 9Router skill unchanged: {target}")
     target.write_bytes(content)
     print(f"[ok] 9Router skill: {target}")
 

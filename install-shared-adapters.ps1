@@ -3,6 +3,8 @@
   [string]$Target = 'all'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'prepare-windows.ps1')
+Update-SessionPath
 $scriptDir = $PSScriptRoot
 $defaultRoot = Join-Path $HOME 'DATA/Documents/obsidian-vault/setup'
 if ($env:LAST_RITE_SETUP_ROOT) { $root = $env:LAST_RITE_SETUP_ROOT }
@@ -132,6 +134,7 @@ $(Shared-Block 'openclaw')
   Set-Content -LiteralPath $agentsPath -Value $openClawText -Encoding utf8
   Write-Output "[ok] OpenClaw: $soulPath + $agentsPath"
 }
+if ($Target -in 'all', 'claude') { Install-ClaudeCode }
 switch ($Target) {
   all { Install-Claude; Install-Codex; Install-Hermes; Install-OpenCode; Install-OpenClaw }
   claude { Install-Claude }
