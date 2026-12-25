@@ -16,13 +16,18 @@ def run(args):
     print("[run]", " ".join(map(str, args)), flush=True)
     subprocess.run(list(map(str, args)), check=True)
 
+def winget_has(pkg):
+    # --source winget: skip msstore, whose terms prompt would hang invisibly under capture_output. stdin closed: any prompt fails instead of waiting.
+    listed = subprocess.run(["winget", "list", "--id", pkg, "--exact", "--source", "winget", "--disable-interactivity"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return listed.returncode == 0 and pkg in listed.stdout
+
+
 def install_rtk():
     osname = platform.system()
     if osname == "Windows":
         if not shutil.which("winget"): raise RuntimeError("winget unavailable; install RTK manually from https://github.com/rtk-ai/rtk")
-        listed = subprocess.run(["winget", "list", "--id", "rtk-ai.rtk", "--exact"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if listed.returncode != 0 or "rtk-ai.rtk" not in listed.stdout:
-            run(["winget", "install", "--id", "rtk-ai.rtk", "--exact", "--accept-source-agreements", "--accept-package-agreements"])
+        if not winget_has("rtk-ai.rtk"):
+            run(["winget", "install", "--id", "rtk-ai.rtk", "--exact", "--source", "winget", "--accept-source-agreements", "--accept-package-agreements"])
         else: print("[ok] RTK already installed via winget")
         candidates = [Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet/Links/rtk.exe", Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet/Packages"]
         for candidate in candidates:
@@ -44,8 +49,7 @@ def install_uv():
     os.environ["PATH"] += os.pathsep + str(Path.home() / ".local" / "bin")  # uv tool install target; usable without reopening the terminal
     if shutil.which("uv"): return
     if platform.system() == "Windows" and shutil.which("winget"):
-        listed=subprocess.run(["winget","list","--id","astral-sh.uv","--exact"],capture_output=True,text=True,encoding="utf-8",errors="replace")
-        if listed.returncode != 0 or "astral-sh.uv" not in listed.stdout: run(["winget", "install", "--id=astral-sh.uv", "-e", "--accept-source-agreements", "--accept-package-agreements"])
+        if not winget_has("astral-sh.uv"): run(["winget", "install", "--id=astral-sh.uv", "-e", "--source", "winget", "--accept-source-agreements", "--accept-package-agreements"])
     elif platform.system() in {"Linux", "Darwin"} and shutil.which("brew"):
         if subprocess.run(["brew","list","--versions","uv"],capture_output=True).returncode: run(["brew", "install", "uv"])
     else:
@@ -168,7 +172,7 @@ def hermes_home():
 
 
 def hermes_cmd(*args, check=True):
-    return subprocess.run(["hermes", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=check)
+    return subprocess.run(["hermes", *args], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", check=check)
 
 
 def route_hermes_via_headroom():
@@ -220,7 +224,7 @@ def install_rtk_claude():
 def install_ponytail_claude():
     """Ponytail plugin for Claude Code via native `claude plugin` CLI. Idempotent."""
     if not shutil.which("claude"): return print("[skip] claude not found; ponytail (claude) not installed")
-    def claude(*a): return subprocess.run(["claude", "plugin", *a], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    def claude(*a): return subprocess.run(["claude", "plugin", *a], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if "ponytail@" in claude("list").stdout: return print("[ok] ponytail plugin already installed for claude")
     if "ponytail" not in claude("marketplace", "list").stdout:
         r = claude("marketplace", "add", "DietrichGebert/ponytail")
@@ -232,7 +236,7 @@ def install_ponytail_claude():
 def install_9router():
     npm = shutil.which("npm")
     if not npm: raise RuntimeError("npm unavailable; install Node.js then rerun")
-    listed = subprocess.run([npm, "list", "-g", "9router", "--depth=0"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    listed = subprocess.run([npm, "list", "-g", "9router", "--depth=0"], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if listed.returncode == 0 and "9router@" in listed.stdout:
         print("[ok] 9router already installed globally")
     else:
