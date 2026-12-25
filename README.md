@@ -9,7 +9,7 @@ Setup adapter/policy tersedia via Windows BAT dan POSIX shell. Instalasi tool li
 3. Entry point menjalankan adapter/policy, lalu instalasi empat tool.
 4. Tutup dan buka ulang agent agar konfigurasi baru dimuat.
 
-Instalasi dapat memasang package software dan memodifikasi user-level skills/channels. Pastikan `winget` (Windows) atau Homebrew (macOS/Linux), `uv`, dan Python tersedia. Bila prasyarat hilang, skrip berhenti dan berikan petunjuk resmi; ia tidak memasang manager itu otomatis.
+Instalasi dapat memasang package software dan memodifikasi user-level skills/channels. Python 3.10+ (semua OS) dan Homebrew (macOS/Linux) harus sudah ada; bila hilang, skrip berhenti dengan petunjuk. Di Windows, `winget` dipasang otomatis bila belum ada, folder Python asli ditaruh paling depan di PATH user (mendahului alias Microsoft Store), dan PATH dimuat ulang tanpa perlu membuka terminal baru.
 
 Argumen target opsional diteruskan ke installer, misalnya jalankan dari CMD/PowerShell: `install-shared-adapters.bat codex`. Injeksi saja: `python inject-agent-policy.py`.
 
@@ -20,6 +20,7 @@ Argumen target opsional diteruskan ke installer, misalnya jalankan dari CMD/Powe
 - `install-tools.py`: installer tools lintas OS.
 - `install-tools.ps1`: wrapper Windows.
 - `find-python.ps1`: mencari Python 3.10+ yang benar-benar jalan (melewati alias Microsoft Store); dipakai semua `.ps1`.
+- `prepare-windows.ps1`: prasyarat Windows (PATH Python, `winget`); dipanggil `install-tools.ps1`.
 - `inject-agent-policy.py`: menyisipkan/memperbarui blok policy bertanda (lintas OS). `.ps1` = pembungkus.
 - `SOUL.md`: policy kanonis yang dibaca agent.
 - `grounded-search.py`: pencarian dan pencatatan Sessions.
@@ -58,7 +59,7 @@ Injeksi policy: `inject-agent-policy.py` (Windows, Linux, macOS; `.ps1` hanya pe
 
 - Windows: PowerShell 5.1+, Python 3.10+, winget, uv.
 - macOS/Linux: Python 3.10+, Homebrew, uv; launcher `install-shared-adapters.sh`.
-- Skrip tidak memasang package manager atau uv bila hilang. Ikuti URL instalasi resmi yang dicetak, lalu jalankan ulang.
+- `winget` dan `uv` dipasang otomatis di Windows; `uv` via Homebrew di macOS/Linux. Python dan Homebrew tidak dipasang otomatis.
 - Adapter hanya dibuat bila executable agent terdeteksi. POSIX launcher menjalankan injeksi policy (Python) lalu tools; adapter bootstrap `install-shared-adapters.ps1` masih khusus Windows.
 - Installer memasang RTK, Headroom, Ponytail, Browser Use CLI + skill, Agent Reach defaults + skill, dan mengunduh 9Router skill ke shared Skills.
 - Tidak memasang cloud credentials, logins, atau API keys.

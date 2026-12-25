@@ -41,6 +41,7 @@ def install_rtk():
 
 
 def install_uv():
+    os.environ["PATH"] += os.pathsep + str(Path.home() / ".local" / "bin")  # uv tool install target; usable without reopening the terminal
     if shutil.which("uv"): return
     if platform.system() == "Windows" and shutil.which("winget"):
         listed=subprocess.run(["winget","list","--id","astral-sh.uv","--exact"],capture_output=True,text=True,encoding="utf-8",errors="replace")
@@ -50,8 +51,9 @@ def install_uv():
     else:
         raise RuntimeError("uv unavailable; follow official setup https://docs.astral.sh/uv/getting-started/installation/ then rerun")
     if not shutil.which("uv"):
-        local=Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet/Links/uv.exe"
-        if local.is_file(): os.environ["PATH"] = str(local.parent) + os.pathsep + os.environ["PATH"]
+        winget=Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet"
+        for local in [winget / "Links/uv.exe", *winget.glob("Packages/astral-sh.uv_*/uv.exe")]:
+            if local.is_file(): os.environ["PATH"] = str(local.parent) + os.pathsep + os.environ["PATH"]
     if not shutil.which("uv"): raise RuntimeError("uv installed but unavailable in PATH; restart terminal and rerun")
 
 
